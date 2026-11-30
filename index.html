@@ -307,6 +307,10 @@ input:focus,select:focus{border-color:var(--navy);box-shadow:0 0 0 3px rgba(21,1
     <div id="blocked-title" style="font-family:'Cormorant Garamond',serif;font-size:1.8rem;font-weight:700;color:var(--navy);text-align:center;margin-bottom:8px;">Trial Ended</div>
     <div id="blocked-msg" style="font-size:0.85rem;color:var(--muted);text-align:center;line-height:1.7;margin-bottom:24px;">Your 30-day free trial has ended. Your data is safe and waiting — contact info.anyapps@gmail.com to continue using ConsulTrack.</div>
     <div style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:320px;">
+      <button class="btn btn-primary" style="width:100%;padding:14px;" onclick="startPayment('monthly',25000)">Pay ₹250 — Monthly</button>
+      <button class="btn btn-primary" style="width:100%;padding:14px;" onclick="startPayment('yearly',250000)">Pay ₹2,500 — Yearly</button>
+      <button class="btn btn-primary" style="width:100%;padding:14px;" onclick="startPayment('lifetime',500000)">Pay ₹5,000 — Lifetime</button>
+      <div class="err-msg err-red" id="blocked-pay-err"></div>
       <a href="https://wa.me/919327243611?text=Hi%2C%20I%20want%20to%20continue%20ConsulTrack%20after%20my%20trial" target="_blank" style="text-decoration:none;">
         <button class="btn btn-wa" style="width:100%;padding:14px;">📲 WhatsApp Support</button>
       </a>
@@ -383,11 +387,16 @@ input:focus,select:focus{border-color:var(--navy);box-shadow:0 0 0 3px rgba(21,1
   </div>
   <div style="flex:1;overflow-y:auto;background:var(--bg);padding-bottom:24px;">
     <div class="pp-card" style="margin-top:14px;"><h3>Free Trial</h3><p>Every new account gets a <strong>free 30-day trial</strong> — no payment required to start. Your subscription only begins if you choose to continue after the trial.</p></div>
-    <div class="pp-card"><h3>Plans (after your trial)</h3><p>
-      • <strong>Monthly</strong> — ₹250/month<br>
-      • <strong>Yearly</strong> — ₹2,500/year<br>
-      • <strong>Lifetime</strong> — ₹5,000 one-time, no recurring fees
-    </p></div>
+    <div class="pp-card">
+      <h3>Plans (after your trial)</h3>
+      <div id="pricing-paid-status" style="display:none;background:#E8F5E9;color:#1B5E20;font-weight:700;font-size:0.78rem;padding:8px 12px;border-radius:8px;margin-bottom:10px;"></div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <button class="btn btn-primary" style="width:100%;" onclick="startPayment('monthly',25000)">Pay ₹250 — Monthly</button>
+        <button class="btn btn-primary" style="width:100%;" onclick="startPayment('yearly',250000)">Pay ₹2,500 — Yearly</button>
+        <button class="btn btn-primary" style="width:100%;" onclick="startPayment('lifetime',500000)">Pay ₹5,000 — Lifetime</button>
+      </div>
+      <div class="err-msg err-red" id="pricing-pay-err" style="margin-top:8px;"></div>
+    </div>
     <div class="pp-card"><h3>Refunds &amp; Cancellation</h3><p>Cancel anytime during your 30-day trial — you are not charged anything. Once your paid subscription has started, you may still cancel anytime to stop future billing, but the fee already paid for the current period is non-refundable once you've used the app to log or bill any patient/client visits during that period.</p></div>
     <div class="pp-card"><h3>Questions?</h3><p>Contact <a href="mailto:info.anyapps@gmail.com" onclick="copyEmailFallback('info.anyapps@gmail.com')" style="color:var(--navy);font-weight:700;">info.anyapps@gmail.com</a><div style="font-size:0.73rem;color:var(--muted2);margin-top:10px;text-align:right;">Last updated: November 2026</div></p></div>
   </div>
@@ -614,7 +623,22 @@ async function sb(method,table,opts={}){
 function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
 function showLogin(){showScreen('screen-login');}
 function showRegister(){showScreen('screen-register');}
-function showOverlayScreen(id){prevScreen=document.querySelector('.screen.active')?.id||'screen-app';showScreen(id);}
+function showOverlayScreen(id){
+  prevScreen=document.querySelector('.screen.active')?.id||'screen-app';
+  showScreen(id);
+  if(id==='screen-pricing'){
+    const el=document.getElementById('pricing-paid-status');
+    if(el){
+      const pu=pro&&pro.paid_until?new Date(pro.paid_until):null;
+      if(pu&&pu>new Date()){
+        el.style.display='block';
+        el.textContent=(pu.getFullYear()-new Date().getFullYear()>50)
+          ?'✓ Lifetime access active'
+          :'✓ Active until '+pu.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+      }else{el.style.display='none';}
+    }
+  }
+}
 function hideOverlayScreen(){showScreen(prevScreen);}
 
 window.onload=async()=>{
@@ -637,6 +661,7 @@ window.onload=async()=>{
       if(fp&&fp.length){
         const token=pro.session_token;
         pro=fp[0];pro.session_token=token;localStorage.setItem('ct_session',JSON.stringify({pro}));
+        await handlePaymentReturnIfNeeded();
         checkTrialAndEnter();return;
       }
     }catch(e){}
@@ -657,12 +682,69 @@ function trialDaysLeft(p){
   return Math.ceil((end-new Date())/86400000);
 }
 
+const PHONEPE_FN_URL=SB_URL+'/functions/v1/phonepe-gateway';
+
+async function startPayment(plan,amountPaise){
+  const setErr=msg=>{
+    const a=document.getElementById('pricing-pay-err'),b=document.getElementById('blocked-pay-err');
+    if(a)a.textContent=msg||'';if(b)b.textContent=msg||'';
+  };
+  setErr('');
+  if(!pro||!pro.id){setErr('Please log in first.');return;}
+  try{
+    const res=await fetch(PHONEPE_FN_URL,{method:'POST',
+      headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},
+      body:JSON.stringify({app_code:'CT',plan_label:plan,amount_paise:amountPaise,customer_ref:pro.id,
+        redirect_url:location.origin+location.pathname+'?pay_return=1'})});
+    const data=await res.json();
+    if(!data.ok){setErr(data.error||'Could not start payment right now.');return;}
+    localStorage.setItem('ct_pending_payment',JSON.stringify({merchant_order_id:data.merchant_order_id,plan}));
+    location.href=data.redirect_url;
+  }catch(e){setErr('Could not reach the payment server. Check your connection and try again.');}
+}
+
+// Called once, right after a session is restored, only when returning
+// from PhonePe's checkout (?pay_return=1). Polls our own status endpoint
+// (not PhonePe directly - the webhook already updated our ledger by the
+// time a real customer gets redirected back in practice) and refreshes
+// pro so an updated paid_until is picked up before checkTrialAndEnter runs.
+async function handlePaymentReturnIfNeeded(){
+  if(new URLSearchParams(location.search).get('pay_return')!=='1')return;
+  history.replaceState(null,'',location.pathname);
+  const pending=localStorage.getItem('ct_pending_payment');
+  if(!pending)return;
+  const{merchant_order_id}=JSON.parse(pending);
+  for(let i=0;i<6;i++){
+    try{
+      const res=await fetch(`${PHONEPE_FN_URL}/status?merchant_order_id=${encodeURIComponent(merchant_order_id)}`,
+        {headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY}});
+      const data=await res.json();
+      if(data.status==='completed'){
+        localStorage.removeItem('ct_pending_payment');
+        const fp=await sb('POST','rpc/ct_get_professional',{body:{p_token:pro.session_token}});
+        if(fp&&fp.length){const token=pro.session_token;pro=fp[0];pro.session_token=token;localStorage.setItem('ct_session',JSON.stringify({pro}));}
+        alert('✅ Payment successful! Your subscription is now active.');
+        return;
+      }
+      if(data.status==='failed'){
+        localStorage.removeItem('ct_pending_payment');
+        alert('❌ Payment failed or was cancelled. You can try again from the Pricing screen.');
+        return;
+      }
+    }catch(e){}
+    await new Promise(r=>setTimeout(r,2000));
+  }
+  // Still pending after ~12s of polling - don't block entry over it, the
+  // webhook may just be slow; paid_until will pick it up next visit.
+}
+
 function checkTrialAndEnter(){
   if(pro.status==='blocked'||pro.is_blocked){
     document.getElementById('blocked-title').textContent='Account Blocked';
     document.getElementById('blocked-msg').textContent='Your account has been blocked. Please contact support.';
     showScreen('screen-blocked');return;
   }
+  if(pro.paid_until && new Date(pro.paid_until)>new Date()){enterApp();return;}
   if(pro.trial_started_at && trialDaysLeft(pro)<=0){
     document.getElementById('blocked-title').textContent='Trial Ended';
     document.getElementById('blocked-msg').textContent='Your 30-day free trial has ended. Your data is safe and waiting — contact info.anyapps@gmail.com to continue using ConsulTrack.';
