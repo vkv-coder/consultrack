@@ -204,13 +204,13 @@ input:focus,select:focus{border-color:var(--navy);box-shadow:0 0 0 3px rgba(21,1
       <div style="font-size:0.88rem;font-weight:800;color:#fff;" id="spot-text">🎉 First 25 doctors FREE lifetime!</div>
     </div>
     <div class="setup-card">
-      <h2>🎉 First 25 Doctors — FREE 30-Day Trial!</h2>
-      <p>Register instantly. Your 30-day free trial starts when you add your first visit entry.</p>
+      <h2>🎉 First 25 Professionals — FREE 30-Day Trial!</h2>
+      <p>For any visiting consultant — doctor, CA, or otherwise. Register instantly; your 30-day free trial starts when you add your first visit entry.</p>
       <p style="font-size:0.8rem;color:var(--muted);margin-top:4px;">After your trial: ₹250/month · ₹2,500/year · ₹5,000 one-time (lifetime). <span style="color:var(--navy);cursor:pointer;font-weight:700;" onclick="showOverlayScreen('screen-pricing')">See full pricing →</span></p>
-      <div class="fg"><label>Full Name</label><input type="text" id="reg-name" placeholder="Dr. Sharma"></div>
+      <div class="fg"><label>Full Name</label><input type="text" id="reg-name" placeholder="e.g. Dr. Sharma, CA Mehta"></div>
       <div class="fg"><label>Mobile Number</label><input type="tel" id="reg-mobile" placeholder="9876543210" maxlength="10"></div>
       <div class="fg"><label>City</label><input type="text" id="reg-city" placeholder="Vadodara"></div>
-      <div class="fg"><label>Profession</label><input type="text" id="reg-prof" placeholder="Radiologist / Pathologist / CA…"></div>
+      <div class="fg"><label>Profession</label><input type="text" id="reg-prof" placeholder="Radiologist / MBBS / CA / Consultant…"></div>
       <button class="btn btn-primary" id="reg-btn" onclick="submitReg()">Start Free →</button>
       <div class="err-msg err-red" id="reg-err"></div>
       <div class="divider"></div>
@@ -236,7 +236,7 @@ input:focus,select:focus{border-color:var(--navy);box-shadow:0 0 0 3px rgba(21,1
       <div id="hiw-body" style="display:none;font-size:0.78rem;color:var(--muted);line-height:1.7;margin-top:10px;text-align:left;">
         <b>1. Register instantly</b> — no approval needed, your 30-day free trial starts the moment you log your first visit.<br>
         <b>2. Set a 4-digit PIN</b> — no password to remember, just your mobile number + PIN each time.<br>
-        <b>3. Track your fee visits</b> — record each patient visit, which centre, which services, and payment status, across all your practice locations.<br>
+        <b>3. Track your fee visits</b> — record each visit billed to a centre or to an individual client (with on-site/off-site), the services rendered, and payment status.<br>
         <b>4. See reports & dues instantly</b> — daily/date-range totals and outstanding payments, all in one place.<br><br>
         Questions? Contact <a href="mailto:info.anyapps@gmail.com" onclick="copyEmailFallback('info.anyapps@gmail.com')" style="color:var(--navy);font-weight:700;">info.anyapps@gmail.com</a>
       </div>
@@ -440,7 +440,7 @@ input:focus,select:focus{border-color:var(--navy);box-shadow:0 0 0 3px rgba(21,1
         <div class="sum-card s-gold"><div class="sum-lbl">Pending</div><div class="sum-val sm" id="h-pend">₹0</div></div>
         <div class="sum-card s-plain"><div class="sum-lbl">Visits</div><div class="sum-val sm" id="h-cnt">0</div></div>
       </div>
-      <div class="card"><div class="card-title">By Centre</div><div id="h-by-centre"></div></div>
+      <div class="card"><div class="card-title">By Centre / Client</div><div id="h-by-centre"></div></div>
       <div class="card"><div class="card-title">Recent Visits</div><div id="h-recent"></div></div>
     </div>
     <!-- VISITS -->
@@ -533,10 +533,25 @@ input:focus,select:focus{border-color:var(--navy);box-shadow:0 0 0 3px rgba(21,1
       <div class="modal-title" id="visit-modal-title">New Visit</div>
       <button class="modal-close" onclick="closeModal('visit-modal')">✕</button>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-      <div class="fg"><label>Centre</label><select id="v-centre"><option value="">— Select —</option></select></div>
-      <div class="fg"><label>Date</label><input type="date" id="v-date"></div>
+    <div class="fg">
+      <label>Billed To</label>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="billto-centre-btn" class="btn btn-primary" style="flex:1;padding:10px;" onclick="setBillTo('centre')">🏥 Centre</button>
+        <button type="button" id="billto-client-btn" class="btn btn-ghost" style="flex:1;padding:10px;" onclick="setBillTo('client')">👤 Client</button>
+      </div>
     </div>
+    <div id="billto-centre-fields">
+      <div class="fg"><label>Centre</label><select id="v-centre"><option value="">— Select —</option></select></div>
+    </div>
+    <div id="billto-client-fields" style="display:none;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="fg"><label>Client Name</label><input type="text" id="v-client-name" placeholder="e.g. Rahul Shah"></div>
+        <div class="fg"><label>Client Phone</label><input type="tel" id="v-client-phone" placeholder="9876543210" maxlength="10"></div>
+      </div>
+      <div class="fg"><label>Consultation Mode</label>
+        <select id="v-consult-mode"><option value="off-site">🏢 Off-site (client comes to me)</option><option value="on-site">🏠 On-site (I visit the client)</option></select></div>
+    </div>
+    <div class="fg"><label>Date</label><input type="date" id="v-date"></div>
     <div class="card-title" style="margin-bottom:10px;">Service Lines</div>
     <div class="line-builder">
       <div class="lb-row">
@@ -605,7 +620,7 @@ async function tg(msg){
 }
 
 let pro=null,DB={centres:[],services:[],visits:[],visitLines:[]};
-let visitLines=[],editVisitId=null,payVisitId=null;
+let visitLines=[],editVisitId=null,payVisitId=null,billTo='centre';
 let reportData=[],crData=null,rType='all',prevScreen='screen-app';
 
 async function sb(method,table,opts={}){
@@ -1058,7 +1073,7 @@ function renderHome(){
   document.getElementById('h-pend').textContent=inr(total-recd);
   document.getElementById('h-cnt').textContent=filtered.length;
   const cmap={};
-  filtered.forEach(v=>{const k=v.centre_name;if(!cmap[k])cmap[k]={t:0,r:0};cmap[k].t+=v.total_amount||0;cmap[k].r+=v.received||0;});
+  filtered.forEach(v=>{const k=v.centre_name||v.client_name||'—';if(!cmap[k])cmap[k]={t:0,r:0};cmap[k].t+=v.total_amount||0;cmap[k].r+=v.received||0;});
   document.getElementById('h-by-centre').innerHTML=Object.keys(cmap).length?
     Object.entries(cmap).map(([k,c])=>`<div class="pend-row">
       <div><div style="font-weight:700;font-size:0.9rem;">${k}</div><div style="font-size:0.73rem;color:var(--muted)">Recd ${inr(c.r)}</div></div>
@@ -1070,10 +1085,14 @@ function renderHome(){
     '<div class="empty"><div class="empty-icon">📋</div><p>No visits yet</p></div>';
 }
 
+function payerLabel(v){
+  if(v.client_name)return v.client_name+' <span style="font-size:0.72rem;font-weight:600;color:var(--muted);">· '+(v.consultation_mode==='on-site'?'🏠 On-site':'🏢 Off-site')+'</span>';
+  return v.centre_name||'—';
+}
 function visitCard(v){
   const lines=linesFor(v.id);const due=(v.total_amount||0)-(v.received||0);
   return`<div class="visit-card ${v.status}">
-    <div class="vc-top"><div><div class="vc-centre">${v.centre_name}</div><div class="vc-date">${fmtDate(v.visit_date)}</div></div>${spill(v.status)}</div>
+    <div class="vc-top"><div><div class="vc-centre">${payerLabel(v)}</div><div class="vc-date">${fmtDate(v.visit_date)}</div></div>${spill(v.status)}</div>
     <div class="vc-lines">${lines.map(l=>`<div class="vc-line">
       <span class="vc-line-name">${l.service_name}${l.subservice_name&&l.subservice_name!==l.service_name?' › '+l.subservice_name:''}<span class="vc-line-qty">×${l.qty||1}</span></span>
       <span class="vc-line-amt">${inr(l.amount||(l.rate*(l.qty||1)))}</span></div>`).join('')}</div>
@@ -1089,11 +1108,23 @@ function visitCard(v){
     </div></div>`;
 }
 
+function setBillTo(t){
+  billTo=t;
+  document.getElementById('billto-centre-btn').className=t==='centre'?'btn btn-primary':'btn btn-ghost';
+  document.getElementById('billto-client-btn').className=t==='client'?'btn btn-primary':'btn btn-ghost';
+  document.getElementById('billto-centre-fields').style.display=t==='centre'?'block':'none';
+  document.getElementById('billto-client-fields').style.display=t==='client'?'block':'none';
+}
+
 function openNewVisit(){
   editVisitId=null;visitLines=[];
   document.getElementById('visit-modal-title').textContent='New Visit';
   document.getElementById('v-date').value=today();
   document.getElementById('v-centre').value='';
+  setBillTo('centre');
+  document.getElementById('v-client-name').value='';
+  document.getElementById('v-client-phone').value='';
+  document.getElementById('v-consult-mode').value='off-site';
   document.getElementById('v-status').value='pending';
   document.getElementById('v-recd').value='';
   document.getElementById('v-mode').value='Cash';
@@ -1143,26 +1174,35 @@ function togglePaySec(){
 // ── SAVE VISIT — v8: sets trial_started_at on FIRST visit ──
 async function saveVisit(){
   const errEl=document.getElementById('visit-err');errEl.textContent='';
-  const centreId=document.getElementById('v-centre').value;
   const date=document.getElementById('v-date').value;
   const status=document.getElementById('v-status').value;
-  if(!centreId)return(errEl.textContent='Select a centre');
+  let centreId=null,centreName=null,clientName=null,clientPhone=null,consultMode=null;
+  if(billTo==='centre'){
+    centreId=document.getElementById('v-centre').value;
+    if(!centreId)return(errEl.textContent='Select a centre');
+    centreName=DB.centres.find(c=>c.id===centreId)?.name||'';
+  }else{
+    clientName=document.getElementById('v-client-name').value.trim();
+    clientPhone=document.getElementById('v-client-phone').value.trim()||null;
+    consultMode=document.getElementById('v-consult-mode').value;
+    if(!clientName)return(errEl.textContent='Enter client name');
+  }
   if(!date)return(errEl.textContent='Select date');
   if(!visitLines.length)return(errEl.textContent='Add at least one service line');
-  const centre=DB.centres.find(c=>c.id===centreId);
   const total=visitLines.reduce((a,l)=>a+l.amount,0);
   const recd=status==='pending'?0:(parseFloat(document.getElementById('v-recd').value)||0);
   const finalStatus=recd>=total&&total>0?'paid':recd>0?'partial':'pending';
   const wasFirstVisit=!editVisitId&&!pro.trial_started_at;
   try{
     await sb('POST','rpc/ct_save_visit',{body:{
-      p_token:pro.session_token,p_visit_id:editVisitId||null,p_centre_id:centreId,p_centre_name:centre.name,
+      p_token:pro.session_token,p_visit_id:editVisitId||null,p_centre_id:centreId,p_centre_name:centreName,
       p_visit_date:date,p_total_amount:total,p_received:recd,
       p_payment_mode:document.getElementById('v-mode').value,
       p_receipt_date:document.getElementById('v-rcpt-date').value||null,
       p_payment_type:document.getElementById('v-pay-type').value,
       p_status:finalStatus,p_notes:document.getElementById('v-notes').value,
-      p_lines:visitLines.map(l=>({service_name:l.service_name,subservice_name:l.subservice_name,rate:l.rate,qty:l.qty,amount:l.amount}))
+      p_lines:visitLines.map(l=>({service_name:l.service_name,subservice_name:l.subservice_name,rate:l.rate,qty:l.qty,amount:l.amount})),
+      p_client_name:clientName,p_client_phone:clientPhone,p_consultation_mode:consultMode
     }});
     closeModal('visit-modal');
     if(editVisitId)toast('Visit updated ✓');
@@ -1177,7 +1217,15 @@ async function openEditVisit(id){
   visitLines=linesFor(id).map(l=>({service_name:l.service_name,subservice_name:l.subservice_name||'',rate:l.rate,qty:l.qty||1,amount:l.amount||(l.rate*(l.qty||1))}));
   document.getElementById('visit-modal-title').textContent='Edit Visit';
   populateAll();popSel('v-centre',DB.centres,'id','name','— Select Centre —');
-  document.getElementById('v-centre').value=v.centre_id;
+  if(v.client_name){
+    setBillTo('client');
+    document.getElementById('v-client-name').value=v.client_name||'';
+    document.getElementById('v-client-phone').value=v.client_phone||'';
+    document.getElementById('v-consult-mode').value=v.consultation_mode||'off-site';
+  }else{
+    setBillTo('centre');
+    document.getElementById('v-centre').value=v.centre_id||'';
+  }
   document.getElementById('v-date').value=v.visit_date;
   document.getElementById('v-status').value=v.status;
   document.getElementById('v-recd').value=v.received||'';
@@ -1216,10 +1264,10 @@ async function savePayment(){
 function renderDues(){
   const el=document.getElementById('dues-content');
   const unpaid=DB.visits.filter(v=>v.status!=='paid');
-  const centres=[...new Set(unpaid.map(v=>v.centre_name))].sort();
+  const centres=[...new Set(unpaid.map(v=>v.centre_name||v.client_name||'—'))].sort();
   if(!centres.length){el.innerHTML='<div class="empty"><div class="empty-icon">🎉</div><p style="font-weight:700;color:var(--green);">No pending dues!</p><p style="font-size:0.82rem;color:var(--muted);margin-top:6px;">All payments received</p></div>';return;}
   el.innerHTML=centres.map(cname=>{
-    const cVisits=unpaid.filter(v=>v.centre_name===cname).sort((a,b)=>b.visit_date.localeCompare(a.visit_date));
+    const cVisits=unpaid.filter(v=>(v.centre_name||v.client_name||'—')===cname).sort((a,b)=>b.visit_date.localeCompare(a.visit_date));
     const totalDue=cVisits.reduce((a,v)=>a+(v.total_amount||0)-(v.received||0),0);
     return`<div class="dues-card">
       <div class="dues-centre">${cname} <span style="font-size:0.82rem;font-weight:700;color:var(--red);">Due ${inr(totalDue)}</span></div>
@@ -1289,11 +1337,11 @@ function generateAllReport(){
   let rows=[];
   visits.forEach(v=>{
     const lines=linesFor(v.id);
-    if(!lines.length){if(!service)rows.push({date:v.visit_date,centre:v.centre_name,service:'—',qty:1,svcFee:v.total_amount,total:v.total_amount,received:v.received,mode:v.received>0?(v.payment_mode||'—'):'—',rcptDate:v.received>0?v.receipt_date:null,status:v.status,vid:v.id});}
+    if(!lines.length){if(!service)rows.push({date:v.visit_date,centre:v.centre_name||v.client_name||'—',service:'—',qty:1,svcFee:v.total_amount,total:v.total_amount,received:v.received,mode:v.received>0?(v.payment_mode||'—'):'—',rcptDate:v.received>0?v.receipt_date:null,status:v.status,vid:v.id});}
     else lines.forEach(l=>{
       const sn=l.service_name+(l.subservice_name&&l.subservice_name!==l.service_name?' › '+l.subservice_name:'');
       if(service&&sn!==service)return;
-      rows.push({date:v.visit_date,centre:v.centre_name,service:sn,qty:l.qty||1,svcFee:l.amount||(l.rate*(l.qty||1)),total:v.total_amount,received:v.received,mode:v.received>0?(v.payment_mode||'—'):'—',rcptDate:v.received>0?v.receipt_date:null,status:v.status,vid:v.id});
+      rows.push({date:v.visit_date,centre:v.centre_name||v.client_name||'—',service:sn,qty:l.qty||1,svcFee:l.amount||(l.rate*(l.qty||1)),total:v.total_amount,received:v.received,mode:v.received>0?(v.payment_mode||'—'):'—',rcptDate:v.received>0?v.receipt_date:null,status:v.status,vid:v.id});
     });
   });
   reportData=rows;
@@ -1311,7 +1359,7 @@ function generateAllReport(){
     <div class="sum-card s-plain"><div class="sum-lbl">Entries</div><div class="sum-val sm">${rows.length}</div></div>
   </div>
   <div class="card"><div class="report-scroll"><table class="rtable">
-    <thead><tr><th>Date</th><th>Centre</th><th>Service</th><th>Qty</th><th>Svc Fee</th><th>Total</th><th>Recd</th><th>Mode</th><th>Rcpt Date</th><th>Status</th></tr></thead>
+    <thead><tr><th>Date</th><th>Centre/Client</th><th>Service</th><th>Qty</th><th>Svc Fee</th><th>Total</th><th>Recd</th><th>Mode</th><th>Rcpt Date</th><th>Status</th></tr></thead>
     <tbody>${rows.map(r=>`<tr><td>${fmtDate(r.date)}</td><td>${r.centre}</td><td>${r.service}</td><td>${r.qty}</td><td>${inr(r.svcFee)}</td><td>${inr(r.total)}</td><td>${inr(r.received)}</td><td>${r.mode}</td><td>${fmtDate(r.rcptDate)}</td><td>${r.status}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td colspan="4">TOTAL (${rows.length})</td><td>${inr(totFee)}</td><td>${inr(totAll)}</td><td>${inr(totRecd)}</td><td colspan="3">Due: ${inr(totAll-totRecd)}</td></tr></tfoot>
   </table></div></div>`;
@@ -1358,7 +1406,7 @@ function downloadExcel(){
   if(!reportData.length)return toast('Generate All Visits report first');
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
-    ['Date','Centre','Service','Qty','Svc Fee','Total','Received','Mode','Receipt Date','Status'],
+    ['Date','Centre/Client','Service','Qty','Svc Fee','Total','Received','Mode','Receipt Date','Status'],
     ...reportData.map(r=>[fmtDate(r.date),r.centre,r.service,r.qty,r.svcFee,r.total,r.received,r.mode,fmtDate(r.rcptDate),r.status])
   ]),'Fee Report');
   XLSX.writeFile(wb,'ConsulTrack_'+today()+'.xlsx');toast('Excel downloaded ✓');
@@ -1369,7 +1417,7 @@ function downloadPDF(){
   const{jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
   doc.setFontSize(14);doc.text('ConsulTrack Report — '+pro.name,14,14);
   doc.setFontSize(9);doc.text('Generated: '+fmtDate(today()),14,20);
-  doc.autoTable({startY:25,head:[['Date','Centre','Service','Qty','Svc Fee','Total','Received','Mode','Rcpt Date','Status']],
+  doc.autoTable({startY:25,head:[['Date','Centre/Client','Service','Qty','Svc Fee','Total','Received','Mode','Rcpt Date','Status']],
     body:reportData.map(r=>[fmtDate(r.date),r.centre,r.service,r.qty,inr(r.svcFee),inr(r.total),inr(r.received),r.mode,fmtDate(r.rcptDate),r.status]),
     styles:{fontSize:7,cellPadding:2},headStyles:{fillColor:[21,101,192],textColor:[255,255,255],fontStyle:'bold'}});
   doc.save('ConsulTrack_'+today()+'.pdf');toast('PDF downloaded ✓');
